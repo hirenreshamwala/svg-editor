@@ -35,7 +35,7 @@ interface CanvasStageProps {
   activeNodeIndex: number | null;
   showGrid: boolean;
   snapEnabled: boolean;
-  peers: Collaborator[];
+  peers?: Collaborator[];
   zoom: number;
   pan: Vec2;
   fitRequestId?: number;
@@ -51,7 +51,7 @@ interface CanvasStageProps {
   onUpdateElement: (id: string, patch: Partial<VectorElement>, commitHistory?: boolean) => void;
   onBatchUpdateElements: (patches: ElementPatch[], commitHistory?: boolean) => void;
   onPushHistorySnapshot: () => void;
-  onCursorMove: (pos: Vec2 | null) => void;
+  onCursorMove?: (pos: Vec2 | null) => void;
 }
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -130,7 +130,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   activeNodeIndex,
   showGrid,
   snapEnabled,
-  peers,
+  peers = [],
   zoom,
   pan,
   fitRequestId = 0,
@@ -146,7 +146,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onUpdateElement,
   onBatchUpdateElements,
   onPushHistorySnapshot,
-  onCursorMove,
+  onCursorMove = () => {},
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const interactionRef = useRef<InteractionState>({ kind: 'idle' });

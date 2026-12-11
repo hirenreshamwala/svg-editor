@@ -1,6 +1,6 @@
 # Forma
 
-Forma is a browser based vector editor for creating and editing SVG artwork. It includes editable layers, path tools, templates, SVG code editing, export options, and live collaboration through shared rooms.
+Forma is a browser based vector editor for creating and editing SVG artwork. It includes editable layers, path tools, templates, SVG code editing, export options, and light and dark themes. Documents are edited locally in the browser.
 
 ## Features
 
@@ -8,7 +8,6 @@ Forma is a browser based vector editor for creating and editing SVG artwork. It 
 - Organize artwork with layers and groups.
 - Import SVG markup and edit the generated vector elements.
 - Export artwork as SVG, PNG, JPG, WebP, or React TSX.
-- Collaborate live by sharing a room link.
 - Switch between light and dark themes.
 
 ## Requirements
@@ -23,32 +22,31 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The development command starts the Express and WebSocket server, which serves the Vite app and handles collaboration.
+Vite prints the local development URL, usually `http://localhost:5173`.
 
-## Collaboration
+## Build and deploy
 
-The default room is `studio`. Add a `room` query parameter to open a different room:
-
-```text
-http://localhost:3000/?room=my-project
+```sh
+npm run build
 ```
 
-Share the same room URL with collaborators. Room documents are held in server memory, so they reset when the server restarts.
+This creates a static site in `dist/`. Deploy the contents of that directory to any static web host. No Node server or API is needed to serve the built app.
+
+To preview the production build locally:
+
+```sh
+npm run preview
+```
 
 ## Commands
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start the app and collaboration server |
-| `npm start` | Start the server |
-| `npm run build` | Build the frontend for production |
-| `npm run preview` | Preview the Vite production build |
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Build the static production site in `dist/` |
+| `npm run preview` | Preview the static production build |
 | `npm run lint` | Type-check the TypeScript project |
-
-## Environment
-
-No `.env` file or API key is required to run the editor.
 
 ## Tech stack
 
-React, TypeScript, Vite, Express, and WebSockets.
+React, TypeScript, and Vite.

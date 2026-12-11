@@ -19,10 +19,8 @@ import {
   Type,
   Undo2,
   Upload,
-  Users,
 } from 'lucide-react';
-import type { Collaborator, ToolType } from '../types/vector.ts';
-import type { ConnectionStatus, LocalProfile } from '../hooks/useCollaboration.ts';
+import type { ToolType } from '../types/vector.ts';
 
 interface TopBarProps {
   docName: string;
@@ -37,10 +35,6 @@ interface TopBarProps {
   onRequestClear: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  collaborators: Collaborator[];
-  localProfile: LocalProfile;
-  connectionStatus: ConnectionStatus;
-  onOpenShare: () => void;
   onOpenExport: () => void;
   onImportSvgFile: (file: File) => void;
   codeEditorOpen: boolean;
@@ -74,10 +68,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRequestClear,
   theme,
   onToggleTheme,
-  collaborators,
-  localProfile,
-  connectionStatus,
-  onOpenShare,
   onOpenExport,
   onImportSvgFile,
   codeEditorOpen,
@@ -219,59 +209,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </nav>
 
-      {/* Right Zone: Collaborators, Share, Theme Toggle, Primary Export CTA */}
+      {/* Right Zone: Theme Toggle and Primary Export CTA */}
       <div className="flex items-center gap-2 shrink-0">
-        {/* Active Collaborators Avatars */}
-        <button
-          type="button"
-          onClick={onOpenShare}
-          className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-          title={
-            connectionStatus === 'connected'
-              ? `${collaborators.length} active in room`
-              : 'Reconnecting collaboration session'
-          }
-        >
-          <div className="flex -space-x-1.5">
-            {collaborators.slice(0, 4).map((u) => {
-              const initials = u.name
-                .split(/\s+/)
-                .map((w) => w[0])
-                .join('')
-                .slice(0, 2)
-                .toUpperCase();
-              return (
-                <span
-                  key={u.id}
-                  style={{ backgroundColor: u.color }}
-                  className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-semibold text-white ring-2 ring-white dark:ring-[#1A1D22]"
-                  title={u.id === localProfile.id ? `${u.name} (You)` : u.name}
-                >
-                  {initials}
-                </span>
-              );
-            })}
-            {collaborators.length > 4 && (
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-medium bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-200 ring-2 ring-white dark:ring-[#1A1D22]">
-                +{collaborators.length - 4}
-              </span>
-            )}
-          </div>
-          <span className="text-xs text-neutral-600 dark:text-neutral-300 font-medium whitespace-nowrap hidden md:inline">
-            Share
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenShare}
-          className="sm:hidden p-2 rounded-md text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-          aria-label="Collaborate and share"
-          title="Collaborate & Share"
-        >
-          <Users className="w-4 h-4" />
-        </button>
-
         <button
           type="button"
           onClick={onToggleCodeEditor}
