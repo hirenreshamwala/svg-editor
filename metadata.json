@@ -1,6 +1,6 @@
 {
-  "name": "Forma — Collaborative SVG Editor",
-  "description": "A clean, Figma-inspired vector and SVG editor with layers, Bezier path editing, dark and light themes, export options, and real-time collaboration.",
+  "name": "Forma — SVG Editor",
+  "description": "A browser based vector and SVG editor with layers, Bezier path editing, dark and light themes, and export options.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

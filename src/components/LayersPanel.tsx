@@ -41,7 +41,7 @@ import {
 interface LayersPanelProps {
   doc: VectorDocument;
   selectedIds: string[];
-  peers: Collaborator[];
+  peers?: Collaborator[];
   onSelectIds: (ids: string[]) => void;
   onUpdateElement: (id: string, patch: Partial<VectorElement>, commitHistory?: boolean) => void;
   onDeleteIds: (ids: string[]) => void;
@@ -82,7 +82,7 @@ function getElementIcon(type: VectorElement['type']) {
 export const LayersPanel: React.FC<LayersPanelProps> = ({
   doc,
   selectedIds,
-  peers,
+  peers = [],
   onSelectIds,
   onUpdateElement,
   onDeleteIds,

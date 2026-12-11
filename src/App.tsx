@@ -4,10 +4,8 @@ import { CanvasStage } from './components/CanvasStage.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
 import { LayersPanel } from './components/LayersPanel.tsx';
-import { ShareModal } from './components/ShareModal.tsx';
 import { SvgCodeEditor } from './components/SvgCodeEditor.tsx';
 import { TopBar } from './components/TopBar.tsx';
-import { getInitialRoomId, useCollaboration } from './hooks/useCollaboration.ts';
 import type {
   ElementPatch,
   LayerGroup,
@@ -39,8 +37,7 @@ function getInitialTheme(): 'light' | 'dark' {
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
-  const [roomId, setRoomId] = useState<string>(getInitialRoomId);
-  const [doc, setDoc] = useState<VectorDocument>(() => createStarterDocument(getInitialRoomId()));
+  const [doc, setDoc] = useState<VectorDocument>(() => createStarterDocument('studio'));
 
   // Editor state
   const [tool, setTool] = useState<ToolType>('select');
@@ -56,7 +53,6 @@ export default function App() {
 
   // Modals & Responsive sidebars
   const [exportOpen, setExportOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [codeEditorOpen, setCodeEditorOpen] = useState(false);
   const [leftPanelOpen, setLeftPanelOpen] = useState(
@@ -94,86 +90,6 @@ export default function App() {
     }
   }, [theme]);
 
-  // Real-time WebSocket collaboration hook
-  const collab = useCollaboration({
-    roomId,
-    onInitDoc: useCallback((remoteDoc: VectorDocument) => {
-      setDoc(remoteDoc);
-      setPast([]);
-      setFuture([]);
-      triggerFitToViewport();
-    }, [triggerFitToViewport]),
-    onRemoteElementCreated: useCallback((el: VectorElement) => {
-      setDoc((prev) => {
-        if (prev.elements.some((item) => item.id === el.id)) return prev;
-        return { ...prev, elements: [...prev.elements, el], version: prev.version + 1 };
-      });
-    }, []),
-    onRemoteElementUpdated: useCallback((id: string, patch: Partial<VectorElement>) => {
-      setDoc((prev) => ({
-        ...prev,
-        elements: prev.elements.map((el) =>
-          el.id === id ? ({ ...el, ...patch, id: el.id } as VectorElement) : el
-        ),
-        version: prev.version + 1,
-      }));
-    }, []),
-    onRemoteBatchUpdated: useCallback((patches: ElementPatch[]) => {
-      const patchMap = new Map(patches.map((p) => [p.id, p.patch]));
-      setDoc((prev) => ({
-        ...prev,
-        elements: prev.elements.map((el) => {
-          const patch = patchMap.get(el.id);
-          return patch ? ({ ...el, ...patch, id: el.id } as VectorElement) : el;
-        }),
-        version: prev.version + 1,
-      }));
-    }, []),
-    onRemoteElementDeleted: useCallback((ids: string[]) => {
-      const idSet = new Set(ids);
-      setDoc((prev) => ({
-        ...prev,
-        elements: prev.elements.filter((el) => !idSet.has(el.id)),
-        version: prev.version + 1,
-      }));
-      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-    }, []),
-    onRemoteElementsReordered: useCallback((orderedIds: string[]) => {
-      setDoc((prev) => {
-        const byId = new Map(prev.elements.map((el) => [el.id, el]));
-        const next: VectorElement[] = [];
-        for (const id of orderedIds) {
-          const item = byId.get(id);
-          if (item) {
-            next.push(item);
-            byId.delete(id);
-          }
-        }
-        for (const rest of byId.values()) next.push(rest);
-        return { ...prev, elements: next, version: prev.version + 1 };
-      });
-    }, []),
-    onRemoteDocUpdated: useCallback(
-      (patch: Partial<Pick<VectorDocument, 'name' | 'width' | 'height' | 'background'>>) => {
-        setDoc((prev) => ({ ...prev, ...patch, version: prev.version + 1 }));
-      },
-      []
-    ),
-    onRemoteDocReplaced: useCallback((remoteDoc: VectorDocument) => {
-      const dimsChanged =
-        remoteDoc.width !== docRef.current.width || remoteDoc.height !== docRef.current.height;
-      setDoc(remoteDoc);
-      setSelectedIds([]);
-      setActiveNodeIndex(null);
-      if (dimsChanged) triggerFitToViewport();
-    }, [triggerFitToViewport]),
-  });
-
-  // Sync local selection to room peers
-  useEffect(() => {
-    collab.sendSelection(selectedIds);
-  }, [selectedIds, collab.sendSelection]);
-
   // History helper
   const pushHistorySnapshot = useCallback(() => {
     setPast((prev) => [...prev.slice(-39), structuredClone(docRef.current)]);
@@ -186,10 +102,9 @@ export default function App() {
       const previousDoc = prev[prev.length - 1];
       setFuture((f) => [structuredClone(docRef.current), ...f.slice(0, 39)]);
       setDoc(previousDoc);
-      collab.sendDocReplace(previousDoc);
       return prev.slice(0, -1);
     });
-  }, [collab]);
+  }, []);
 
   const handleRedo = useCallback(() => {
     setFuture((prev) => {
@@ -197,10 +112,9 @@ export default function App() {
       const nextDoc = prev[0];
       setPast((p) => [...p.slice(-39), structuredClone(docRef.current)]);
       setDoc(nextDoc);
-      collab.sendDocReplace(nextDoc);
       return prev.slice(1);
     });
-  }, [collab]);
+  }, []);
 
   // Throttled broadcast buffer for continuous pointer drags
   const lastDragEmitRef = useRef<number>(0);
@@ -213,9 +127,8 @@ export default function App() {
         elements: [...prev.elements, el],
         version: prev.version + 1,
       }));
-      collab.sendCreate(el);
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleUpdateElement = useCallback(
@@ -231,10 +144,9 @@ export default function App() {
       const now = performance.now();
       if (commitHistory || now - lastDragEmitRef.current >= 28) {
         lastDragEmitRef.current = now;
-        collab.sendUpdate(id, patch);
       }
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleBatchUpdateElements = useCallback(
@@ -252,10 +164,9 @@ export default function App() {
       const now = performance.now();
       if (commitHistory || now - lastDragEmitRef.current >= 28) {
         lastDragEmitRef.current = now;
-        collab.sendBatchUpdate(patches);
       }
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleReplaceElement = useCallback(
@@ -267,9 +178,8 @@ export default function App() {
         version: docRef.current.version + 1,
       };
       setDoc(nextDoc);
-      collab.sendDocReplace(nextDoc);
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleDeleteIds = useCallback(
@@ -289,9 +199,8 @@ export default function App() {
       }));
       setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
       setActiveNodeIndex(null);
-      collab.sendDelete(deletable);
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleDuplicateIds = useCallback(
@@ -314,10 +223,9 @@ export default function App() {
       }));
       setSelectedIds(copies.map((c) => c.id));
       for (const c of copies) {
-        collab.sendCreate(c);
       }
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleReorderElements = useCallback(
@@ -334,9 +242,8 @@ export default function App() {
       }
       for (const leftover of byId.values()) next.push(leftover);
       setDoc((prev) => ({ ...prev, elements: next, version: prev.version + 1 }));
-      collab.sendReorder(next.map((e) => e.id));
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleReorderStep = useCallback(
@@ -357,9 +264,8 @@ export default function App() {
   const handleUpdateDoc = useCallback(
     (patch: Partial<Pick<VectorDocument, 'name' | 'width' | 'height' | 'background'>>) => {
       setDoc((prev) => ({ ...prev, ...patch, version: prev.version + 1 }));
-      collab.sendDocUpdate(patch);
     },
-    [collab]
+    []
   );
 
   const handleAlignElements = useCallback(
@@ -456,7 +362,6 @@ export default function App() {
       if (targetIds.size > 0) {
         setSelectedIds(Array.from(targetIds));
       }
-      collab.sendDocReplace(nextDoc);
       showToast(
         targetIds.size > 0
           ? `Grouped ${targetIds.size} ${targetIds.size === 1 ? 'layer' : 'layers'} into "${newGroup.name}"`
@@ -464,7 +369,7 @@ export default function App() {
       );
       return newGroup.id;
     },
-    [pushHistorySnapshot, collab, showToast]
+    [pushHistorySnapshot, showToast]
   );
 
   const handleUpdateGroup = useCallback(
@@ -495,9 +400,8 @@ export default function App() {
         const memberIds = new Set(cur.elements.filter((e) => e.groupId === groupId).map((e) => e.id));
         setSelectedIds((prev) => prev.filter((id) => !memberIds.has(id)));
       }
-      collab.sendDocReplace(nextDoc);
     },
-    [pushHistorySnapshot, collab]
+    [pushHistorySnapshot]
   );
 
   const handleMoveElementsToGroup = useCallback(
@@ -559,14 +463,13 @@ export default function App() {
         version: cur.version + 1,
       };
       setDoc(nextDoc);
-      collab.sendDocReplace(nextDoc);
       if (targetGroup) {
         showToast(`Moved ${idSet.size} ${idSet.size === 1 ? 'layer' : 'layers'} to "${targetGroup.name}"`);
       } else {
         showToast(`Removed ${idSet.size} ${idSet.size === 1 ? 'layer' : 'layers'} from group`);
       }
     },
-    [pushHistorySnapshot, collab, showToast]
+    [pushHistorySnapshot, showToast]
   );
 
   const handleDuplicateGroup = useCallback(
@@ -620,10 +523,9 @@ export default function App() {
       };
       setDoc(nextDoc);
       setSelectedIds(clonedMembers.map((m) => m.id));
-      collab.sendDocReplace(nextDoc);
       showToast(`Duplicated "${origGroup.name}"`);
     },
-    [pushHistorySnapshot, collab, showToast]
+    [pushHistorySnapshot, showToast]
   );
 
   const handleDeleteGroup = useCallback(
@@ -654,14 +556,13 @@ export default function App() {
         setSelectedIds((prev) => prev.filter((id) => !memberIds.has(id)));
         setActiveNodeIndex(null);
       }
-      collab.sendDocReplace(nextDoc);
       showToast(
         mode === 'with-layers'
           ? `Deleted "${target.name}"`
           : `Ungrouped "${target.name}" (${memberIds.size} ${memberIds.size === 1 ? 'layer' : 'layers'} kept)`
       );
     },
-    [pushHistorySnapshot, collab, showToast]
+    [pushHistorySnapshot, showToast]
   );
 
   const handleApplyTemplate = useCallback(
@@ -669,15 +570,14 @@ export default function App() {
       const tpl = DOCUMENT_TEMPLATES.find((t) => t.id === templateId);
       if (!tpl) return;
       pushHistorySnapshot();
-      const nextDoc = tpl.build(roomId);
+      const nextDoc = tpl.build('studio');
       setDoc(nextDoc);
       setSelectedIds([]);
       setActiveNodeIndex(null);
-      collab.sendDocReplace(nextDoc);
       triggerFitToViewport();
       showToast(`Loaded "${tpl.name}" template`);
     },
-    [roomId, pushHistorySnapshot, collab, triggerFitToViewport, showToast]
+    [pushHistorySnapshot, triggerFitToViewport, showToast]
   );
 
   const handleClearAll = useCallback(() => {
@@ -698,10 +598,9 @@ export default function App() {
     setClearDraftId((n) => n + 1);
     setTool('select');
     setClearConfirmOpen(false);
-    collab.sendDocReplace(nextDoc);
     triggerFitToViewport();
     showToast('Cleared viewport, layers, and groups');
-  }, [pushHistorySnapshot, collab, triggerFitToViewport, showToast]);
+  }, [pushHistorySnapshot, triggerFitToViewport, showToast]);
 
   const importSvgFiles = useCallback(
     async (files: File[], dropPoint?: Vec2) => {
@@ -811,7 +710,6 @@ export default function App() {
       setDoc(nextDoc);
       setSelectedIds(isBlankArtboard ? [] : allImported.map((e) => e.id));
       setTool('select');
-      collab.sendDocReplace(nextDoc);
       if (isBlankArtboard || adoptedWidth !== undefined || adoptedHeight !== undefined) {
         triggerFitToViewport();
       }
@@ -821,7 +719,7 @@ export default function App() {
           : `Imported ${allImported.length} vector ${allImported.length === 1 ? 'layer' : 'layers'}`
       );
     },
-    [pushHistorySnapshot, collab, triggerFitToViewport, showToast]
+    [pushHistorySnapshot, triggerFitToViewport, showToast]
   );
 
   const handleImportSvgFile = useCallback(
@@ -931,12 +829,11 @@ export default function App() {
       setDoc(nextDoc);
       setSelectedIds([]);
       setActiveNodeIndex(null);
-      collab.sendDocReplace(nextDoc);
       if (dimensionsChanged || wasEmpty) {
         triggerFitToViewport();
       }
     },
-    [pushHistorySnapshot, collab, triggerFitToViewport]
+    [pushHistorySnapshot, triggerFitToViewport]
   );
 
   const handleApplySelectionCode = useCallback(
@@ -961,22 +858,8 @@ export default function App() {
       setDoc(nextDoc);
       setSelectedIds(replacementElements.map((e) => e.id));
       setActiveNodeIndex(null);
-      collab.sendDocReplace(nextDoc);
     },
-    [selectedIds, pushHistorySnapshot, collab]
-  );
-
-  const handleSwitchRoom = useCallback(
-    (nextRoomId: string) => {
-      setRoomId(nextRoomId);
-      const url = new URL(window.location.href);
-      url.searchParams.set('room', nextRoomId);
-      window.history.replaceState({}, '', url.toString());
-      setSelectedIds([]);
-      setActiveNodeIndex(null);
-      showToast(`Joined room "${nextRoomId}"`);
-    },
-    [showToast]
+    [selectedIds, pushHistorySnapshot]
   );
 
   // Global keyboard shortcuts
@@ -1179,10 +1062,6 @@ export default function App() {
         onRequestClear={() => setClearConfirmOpen(true)}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        collaborators={collab.collaborators}
-        localProfile={collab.profile}
-        connectionStatus={collab.status}
-        onOpenShare={() => setShareOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onImportSvgFile={handleImportSvgFile}
         codeEditorOpen={codeEditorOpen}
@@ -1200,7 +1079,6 @@ export default function App() {
               activeNodeIndex={activeNodeIndex}
               showGrid={showGrid}
               snapEnabled={snapEnabled}
-              peers={collab.peerCollaborators}
               zoom={zoom}
               pan={pan}
               fitRequestId={fitRequestId}
@@ -1216,7 +1094,7 @@ export default function App() {
               onUpdateElement={handleUpdateElement}
               onBatchUpdateElements={handleBatchUpdateElements}
               onPushHistorySnapshot={pushHistorySnapshot}
-              onCursorMove={collab.sendCursor}
+              onCursorMove={() => {}}
             />
           </div>
 
@@ -1252,7 +1130,6 @@ export default function App() {
             <LayersPanel
               doc={doc}
               selectedIds={selectedIds}
-              peers={collab.peerCollaborators}
               onSelectIds={(ids) => {
                 setSelectedIds(ids);
                 setActiveNodeIndex(null);
@@ -1363,17 +1240,6 @@ export default function App() {
       {/* Modals */}
       {exportOpen && (
         <ExportModal doc={doc} selectedIds={selectedIds} onClose={() => setExportOpen(false)} />
-      )}
-      {shareOpen && (
-        <ShareModal
-          roomId={roomId}
-          connectionStatus={collab.status}
-          collaborators={collab.collaborators}
-          localProfile={collab.profile}
-          onUpdateProfile={collab.updateProfile}
-          onSwitchRoom={handleSwitchRoom}
-          onClose={() => setShareOpen(false)}
-        />
       )}
 
       {/* Clear Viewport, Layers & Groups Confirmation Dialog */}
